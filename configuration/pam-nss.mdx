@@ -1,0 +1,143 @@
+---
+title: "PAM & NSS setup"
+description: "Configure Linux PAM and NSS to authenticate users via Himmelblau and Azure Entra ID."
+---
+
+After installing Himmelblau and configuring `himmelblau.conf`, you need to wire the PAM and NSS modules into your Linux authentication stack.
+
+<Warning>
+  Only modify PAM configuration if you understand the syntax. Mistakes can prevent all users — including local admins — from logging in. Test in a VM first, and keep a root shell open while making changes.
+</Warning>
+
+## NSS configuration
+
+NSS (Name Service Switch) allows `getent passwd`, `getent group`, and other tools to resolve Entra ID users.
+
+<Steps>
+  <Step title="Copy the default nsswitch.conf">
+    On openSUSE/SUSE, copy the packaged default:
+    ```bash
+    sudo cp /usr/etc/nsswitch.conf /etc/nsswitch.conf
+    ```
+    On Debian/Ubuntu/Fedora this file is already at `/etc/nsswitch.conf`.
+  </Step>
+  <Step title="Add himmelblau to passwd, group, and shadow">
+    Edit `/etc/nsswitch.conf` and add `himmelblau` to the `passwd`, `group`, and `shadow` lines:
+    ```ini /etc/nsswitch.conf
+    passwd:     compat systemd himmelblau
+    group:      compat systemd himmelblau
+    shadow:     compat systemd himmelblau
+    ```
+  </Step>
+  <Step title="Test user resolution">
+    ```bash
+    getent passwd user@example.onmicrosoft.com
+    ```
+    If the daemon is running and the domain is configured, this should return a passwd-format entry.
+  </Step>
+</Steps>
+
+<Note>
+  Disable `nscd` before using Himmelblau — it conflicts with the NSS module by caching stale entries:
+  ```bash
+  sudo systemctl stop nscd
+  sudo systemctl disable nscd
+  sudo systemctl mask nscd
+  ```
+</Note>
+
+## PAM configuration
+
+### Automated setup (recommended)
+
+The `aad-tool configure-pam` command automatically inserts the correct `pam_himmelblau.so` lines into your PAM files:
+
+```bash
+# Dry run — shows what would change without modifying anything
+sudo aad-tool configure-pam
+
+# Apply changes
+sudo aad-tool configure-pam --really
+```
+
+To also add the optional `try_unseal` line (for unlocking secrets at login without touching other PAM stacks):
+
+```bash
+sudo aad-tool configure-pam --really --try-unseal
+```
+
+### Manual setup
+
+If you prefer to configure PAM manually, add the following lines to each file. The exact file names vary by distribution.
+
+<Tabs>
+  <Tab title="Debian / Ubuntu">
+    **`/etc/pam.d/common-auth`**
+    ```
+    auth        required      pam_env.so
+    auth        [default=1 ignore=ignore success=ok] pam_localuser.so
+    auth        sufficient    pam_himmelblau.so ignore_unknown_user set_authtok
+    auth        sufficient    pam_unix.so nullok try_first_pass
+    auth        required      pam_deny.so
+    ```
+
+    **`/etc/pam.d/common-account`**
+    ```
+    account    [default=1 ignore=ignore success=ok] pam_localuser.so
+    account    sufficient    pam_himmelblau.so ignore_unknown_user
+    account    sufficient    pam_unix.so
+    account    required      pam_deny.so
+    ```
+
+    **`/etc/pam.d/common-session`**
+    ```
+    session optional    pam_systemd.so
+    session required    pam_limits.so
+    session optional    pam_himmelblau.so
+    session optional    pam_unix.so try_first_pass
+    session optional    pam_umask.so
+    session optional    pam_env.so
+    ```
+
+    **`/etc/pam.d/common-password`**
+    ```
+    password    sufficient    pam_himmelblau.so ignore_unknown_user set_authtok
+    password    optional      pam_gnome_keyring.so use_authtok
+    password    sufficient    pam_unix.so use_authtok nullok shadow try_first_pass
+    password    required      pam_deny.so
+    ```
+  </Tab>
+  <Tab title="Fedora / RHEL">
+    On Fedora and RHEL, use `authselect` to manage PAM. Himmelblau provides an authselect profile in the `himmelblau-sshd-config` package. After installing, select the profile:
+    ```bash
+    sudo authselect select himmelblau --force
+    ```
+    Alternatively, add `pam_himmelblau.so` lines to `/etc/pam.d/system-auth` and `/etc/pam.d/password-auth` following the same pattern as the Debian/Ubuntu example above.
+  </Tab>
+  <Tab title="openSUSE / SUSE">
+    On openSUSE/SUSE, use `pam-config` or copy the pre-configured fragments:
+    ```bash
+    sudo cp /etc/pam.d/common-password-pc /etc/pam.d/common-password
+    sudo cp /etc/pam.d/common-auth-pc /etc/pam.d/common-auth
+    sudo cp /etc/pam.d/common-account-pc /etc/pam.d/common-account
+    sudo cp /etc/pam.d/common-session-pc /etc/pam.d/common-session
+    ```
+  </Tab>
+</Tabs>
+
+## pam_himmelblau.so options
+
+| Option | Description |
+|---|---|
+| `ignore_unknown_user` | Return `PAM_IGNORE` for users not in Entra ID, allowing the stack to fall through to pam_unix |
+| `set_authtok` | Store the authenticated token in PAM's `authtok` field so downstream modules (e.g. gnome-keyring) can use it via `use_authtok` |
+| `try_unseal` | Attempt to unseal stored secrets at login time (optional add-on, does not affect the main auth stack) |
+
+## SSH configuration
+
+The `himmelblau-sshd-config` package installs an sshd configuration snippet that enables PAM-based authentication for SSH. This allows MFA challenges to be presented over SSH sessions.
+
+After installing the package, restart sshd:
+```bash
+sudo systemctl restart sshd
+```

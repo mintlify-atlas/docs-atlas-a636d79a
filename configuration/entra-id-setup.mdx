@@ -1,0 +1,105 @@
+---
+title: "Entra ID setup"
+description: "What to configure in the Azure portal before deploying Himmelblau on Linux."
+---
+
+Before enrolling Linux devices with Himmelblau, complete these steps in the Microsoft Entra admin center.
+
+## Prerequisites
+
+- An Azure Entra ID tenant (formerly Azure Active Directory)
+- Global Administrator or Privileged Role Administrator access to configure device settings
+- Users who will log in must have licenses that include Entra ID (Microsoft 365, Azure AD Premium, etc.)
+
+## Step 1: Allow device registration or join
+
+<Steps>
+  <Step title="Open Entra admin center">
+    Go to [entra.microsoft.com](https://entra.microsoft.com) and sign in.
+  </Step>
+  <Step title="Configure device settings">
+    Navigate to **Identity** → **Devices** → **Device settings**.
+
+    - **Users may join devices to Microsoft Entra ID** — set to **All** or a specific group that includes the accounts that will enroll Linux devices.
+    - If you only need device registration (not full join), set `join_type = register` in `himmelblau.conf`. Registration does not require device join permissions.
+  </Step>
+  <Step title="Note your tenant domain">
+    Your primary domain is shown at the top of the Entra admin center. Use this as the `domain` value in `himmelblau.conf`. Example: `contoso.onmicrosoft.com` or a verified custom domain like `contoso.com`.
+  </Step>
+</Steps>
+
+## Step 2: Find group Object IDs for pam_allow_groups
+
+The `pam_allow_groups` option controls which Entra ID users and groups are allowed to log in. Groups **must** be specified by their Object ID GUID — display names are not unique and are not accepted.
+
+<Steps>
+  <Step title="Open the group">
+    Navigate to **Identity** → **Groups** → **All groups** and open the group.
+  </Step>
+  <Step title="Copy the Object ID">
+    On the group's **Overview** page, copy the **Object ID** (a GUID like `f3c9a7e4-7d5a-47e8-832f-3d2d92abcd12`).
+  </Step>
+  <Step title="Add to config">
+    ```ini
+    pam_allow_groups = f3c9a7e4-7d5a-47e8-832f-3d2d92abcd12
+    ```
+    Separate multiple groups or UPNs with commas.
+  </Step>
+</Steps>
+
+<Note>
+  You can also specify individual users by UPN (e.g. `admin@contoso.com`) alongside group GUIDs.
+</Note>
+
+## Step 3: (Optional) App registration for RFC 2307 attributes
+
+If you want to store POSIX attributes (`uidNumber`, `gidNumber`, `unixHomeDirectory`, `loginShell`) directly on Entra ID user objects — and have Himmelblau read them — you need an app registration with appropriate Graph API permissions.
+
+<Steps>
+  <Step title="Create an app registration">
+    Navigate to **Identity** → **App registrations** → **New registration**.
+    Give it a name like `Himmelblau POSIX Schema`.
+  </Step>
+  <Step title="Grant API permissions">
+    Under **API permissions**, add:
+    - `User.Read.All` (delegated or application)
+    - `Group.Read.All` (delegated or application)
+
+    Grant admin consent.
+  </Step>
+  <Step title="Add schema extensions">
+    Use `aad-tool application add-schema-extensions` to register the POSIX attributes on this app:
+    ```bash
+    sudo aad-tool application add-schema-extensions \
+      --client-id <YOUR_APP_CLIENT_ID> \
+      --schema-app-object-id <YOUR_APP_OBJECT_ID>
+    ```
+  </Step>
+  <Step title="Set the app_id in config">
+    ```ini
+    app_id = <YOUR_APP_CLIENT_ID>
+    ```
+  </Step>
+</Steps>
+
+## Step 4: (Optional) Conditional Access and Intune compliance
+
+If your tenant uses Conditional Access policies that require device compliance, Himmelblau supports Intune enrollment to satisfy those requirements.
+
+- Enrolled Linux devices appear in **Intune** → **Devices** as managed devices
+- The `apply_policy = true` (default) setting causes Himmelblau to download and enforce compliance policies
+- Devices that pass compliance checks are marked as compliant and can satisfy CA policies requiring a compliant device
+
+See [Intune compliance](/configuration/intune-compliance) for details.
+
+## join_type: join vs register
+
+| Value | Behavior |
+|---|---|
+| `join` (default) | Full device join — device appears as a joined device in Entra ID, required for most Conditional Access scenarios |
+| `register` | Device registration only — lighter weight, does not require device join permissions in tenant settings |
+
+Set this in `himmelblau.conf`:
+```ini
+join_type = join
+```

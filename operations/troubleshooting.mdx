@@ -1,0 +1,194 @@
+---
+title: "Troubleshooting"
+description: "Solutions to common problems with Himmelblau authentication, NSS resolution, MFA, Hello PIN, cache, and SELinux."
+---
+
+## Common log locations
+
+```bash
+journalctl -u himmelblaud --no-pager
+journalctl -u himmelblaud-tasks --no-pager
+```
+
+## Enable verbose logging
+
+Add `debug = true` to `/etc/himmelblau/himmelblau.conf` and restart both daemons:
+
+```ini
+[global]
+debug = true
+```
+
+```bash
+sudo systemctl restart himmelblaud himmelblaud-tasks
+```
+
+---
+
+## Issues
+
+<AccordionGroup>
+
+  <Accordion title="Users can't log in / PAM returns an error">
+    **Check that both daemons are running:**
+
+    ```bash
+    sudo systemctl status himmelblaud himmelblaud-tasks
+    ```
+
+    **Check that a domain is configured:**
+
+    ```bash
+    cat /etc/himmelblau/himmelblau.conf
+    ```
+
+    The `domain` option must be set. Without it, no users can authenticate.
+
+    **Check `pam_allow_groups`:**
+
+    If `pam_allow_groups` is configured, the user must be a member of one of the listed groups. Verify the user's group membership in Entra ID matches the configured group GUIDs.
+
+    **Inspect the PAM configuration:**
+
+    Run without `--really` to perform a dry run and see what changes would be applied:
+
+    ```bash
+    sudo aad-tool configure-pam
+    ```
+
+    Apply the changes:
+
+    ```bash
+    sudo aad-tool configure-pam --really
+    ```
+  </Accordion>
+
+  <Accordion title="getent passwd returns nothing for an Entra ID user">
+    **Check that NSS is configured to use Himmelblau:**
+
+    ```bash
+    grep himmelblau /etc/nsswitch.conf
+    ```
+
+    The `passwd`, `group`, and `shadow` lines should include `himmelblau`, for example:
+
+    ```
+    passwd:     compat systemd himmelblau
+    group:      compat systemd himmelblau
+    shadow:     compat systemd himmelblau
+    ```
+
+    **Verify nscd is disabled:**
+
+    nscd caches NSS results and will interfere with Himmelblau's own cache. It must be disabled and masked:
+
+    ```bash
+    sudo systemctl status nscd
+    ```
+
+    If it is running:
+
+    ```bash
+    sudo systemctl stop nscd
+    sudo systemctl disable nscd
+    sudo systemctl mask nscd
+    ```
+
+    **Test daemon connectivity:**
+
+    ```bash
+    sudo aad-tool status
+    ```
+  </Accordion>
+
+  <Accordion title="MFA prompt doesn't appear / authentication hangs">
+    **Check network connectivity:**
+
+    Himmelblau must reach `login.microsoftonline.com` to complete MFA. Verify DNS resolution and outbound HTTPS are working from the host.
+
+    **Check daemon logs for errors:**
+
+    ```bash
+    journalctl -u himmelblaud --no-pager
+    ```
+
+    Look for connection errors or timeout messages.
+
+    **Run an interactive authentication test:**
+
+    ```bash
+    sudo aad-tool auth-test --name user@domain.com
+    ```
+
+    This tests the full authentication path through `himmelblaud` and shows the MFA challenge interactively. It does not test your PAM configuration — only that the daemon can process authentications correctly.
+  </Accordion>
+
+  <Accordion title="Hello PIN not working after setup">
+    **Check that Hello is enabled in the configuration:**
+
+    ```bash
+    grep -E 'enable_hello|hello_pin' /etc/himmelblau/himmelblau.conf
+    ```
+
+    `enable_hello` must be `true` (it is the default). If it was explicitly disabled, re-enable it and restart the daemons.
+
+    **Check the minimum PIN length:**
+
+    The PIN the user set must meet or exceed `hello_pin_min_length` (default: 6 characters). If the policy was tightened after the PIN was created, the user needs to re-enroll their PIN.
+
+    **Force a full re-authentication:**
+
+    The user can re-authenticate with their password or MFA to re-establish their Hello credentials:
+
+    ```bash
+    sudo aad-tool auth-test --name user@domain.com --force-reauth
+    ```
+
+    `--force-reauth` bypasses the cached Hello key and requires a full MFA/password challenge, after which a new Hello key is enrolled.
+  </Accordion>
+
+  <Accordion title="Cache is stale / user attributes are wrong">
+    Mark all cached entries as stale (soft refresh on next use):
+
+    ```bash
+    sudo aad-tool cache-clear
+    ```
+
+    Clear only the NSS resolution cache:
+
+    ```bash
+    sudo aad-tool cache-clear --nss
+    ```
+
+    Clear only the mapped name cache:
+
+    ```bash
+    sudo aad-tool cache-clear --mapped
+    ```
+
+    <Warning>
+      The following command performs a **full cache wipe and unjoins the device from Entra ID**. Only use it if you intend to re-enroll the machine.
+
+      ```bash
+      sudo aad-tool cache-clear --full
+      ```
+    </Warning>
+  </Accordion>
+
+  <Accordion title="SELinux AVC denials">
+    Himmelblau ships a SELinux policy module. If you are seeing AVC denials, first check that the policy module is installed:
+
+    ```bash
+    semodule -l | grep himmelblaud
+    ```
+
+    To diagnose specific denials:
+
+    ```bash
+    sudo audit2why -a
+    ```
+
+    If the policy module is missing, reinstall the `himmelblau` package for your distribution. If you encounter denials that are not covered by the shipped policy, please report them upstream so the policy can be updated.
+  </Accordion>
+
+</AccordionGroup>

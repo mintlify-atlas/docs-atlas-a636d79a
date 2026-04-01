@@ -1,0 +1,155 @@
+---
+title: "NixOS"
+description: "Install and configure Himmelblau on NixOS using flakes, NPINS, or classic configurations."
+keywords: ["NixOS", "Nix", "flakes", "npins", "nixos module", "cachix", "installation"]
+---
+
+Himmelblau provides a NixOS module and a set of packages for `x86_64-linux` and `aarch64-linux`. The module handles daemon startup, PAM/NSS wiring, and package installation automatically.
+
+## Cachix binary cache
+
+Himmelblau builds and signs packages in CI and uploads them to [Cachix](https://www.cachix.org/). Use the cache to avoid compiling Himmelblau from source on every update:
+
+```bash
+nix profile install 'nixpkgs#cachix'
+cachix use himmelblau
+```
+
+The `cachix use` command configures Nix to trust the Himmelblau signing key and adds the cache as a substituter.
+
+## Configuration
+
+Choose the style that matches your NixOS setup:
+
+<Tabs>
+  <Tab title="Flake-based">
+    Add the Himmelblau repository to your flake inputs, then import the module and enable the service:
+
+    ```nix
+    {
+        inputs = {
+            nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+            himmelblau.url = "github:himmelblau-idm/himmelblau/main";
+            himmelblau.inputs.nixpkgs.follows = "nixpkgs";
+        };
+        outputs = { self, nixpkgs, himmelblau }: {
+            nixosModules.azureEntraId = { config, pkgs, lib, ... }: {
+                imports = [ himmelblau.nixosModules.himmelblau ];
+                environment.systemPackages = [
+                  himmelblau.packages."x86_64-linux".aad-tool
+                  # himmelblau.packages."x86_64-linux".o365 # optional: o365 suite with teams-for-linux
+                  # himmelblau.packages.sso # optional: for browsers other than Firefox / Chrome
+                ];
+                services.himmelblau = {
+                    enable = true;
+                    settings = {
+                        domain = "my.domain.net";
+                        pam_allow_groups = [ "ENTRA-GROUP-GUID-HERE" ];
+                        local_groups = [ "wheel" "docker" ];
+                    };
+                };
+            };
+            nixosConfigurations."your-machine" = nixpkgs.lib.nixosSystem {
+                system = "x86_64-linux";
+                modules = [
+                    self.nixosModules.azureEntraId
+                    ./machines/your-machine/configuration.nix
+                ];
+            };
+        };
+    }
+    ```
+  </Tab>
+  <Tab title="NPINS / classic">
+    **Using NPINS**
+
+    Add the Himmelblau source with npins:
+
+    ```bash
+    npins add github himmelblau-idm himmelblau -b main
+    ```
+
+    Then use it in your configuration:
+
+    ```nix
+    {
+      lib,
+      sources ? (import ./npins),
+      config,
+      ...
+    }:
+    let
+      himmelblau = import sources.himmelblau { inherit pkgs; };
+    in {
+        imports = [ himmelblau.nixosModules.himmelblau ];
+
+        environment.systemPackages = [
+          himmelblau.packages.aad-tool
+          # himmelblau.packages.o365 # optional: o365 suite with teams-for-linux
+          # himmelblau.packages.sso # optional: for browsers other than Firefox / Chrome
+        ];
+
+        services.himmelblau.enable = true;
+        services.himmelblau.settings = {
+            domain = "my.domain.net";
+            pam_allow_groups = [ "ENTRA-GROUP-GUID-HERE" ];
+            local_groups = [ "wheel" "docker" ];
+        };
+    }
+    ```
+
+    **Using `builtins.getFlake` (classic with flakes compatibility enabled)**
+
+    ```nix
+    {lib, config, ...}:
+    let himmelblau = builtins.getFlake "github:himmelblau-idm/himmelblau";
+    in {
+        imports = [ himmelblau.nixosModules.himmelblau ];
+
+        environment.systemPackages = [
+          himmelblau.packages.aad-tool
+          # himmelblau.packages.o365 # optional: o365 suite with teams-for-linux
+          # himmelblau.packages.sso # optional: for browsers other than Firefox / Chrome
+        ];
+
+        services.himmelblau.enable = true;
+        services.himmelblau.settings = {
+            domain = "my.domain.net";
+            pam_allow_groups = [ "ENTRA-GROUP-GUID-HERE" ];
+            local_groups = [ "wheel" "docker" ];
+        };
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Module settings
+
+The `services.himmelblau` module accepts the following top-level options:
+
+| Option | Type | Description |
+|---|---|---|
+| `enable` | bool | Enable the Himmelblau daemon and configure PAM/NSS. |
+| `settings.domain` | string | Your Entra ID tenant domain (e.g. `contoso.onmicrosoft.com`). |
+| `settings.pam_allow_groups` | list of strings | Entra group GUIDs whose members are permitted to log in. |
+| `settings.local_groups` | list of strings | Local groups to add Entra users to (e.g. `wheel`, `docker`). |
+
+## Available packages
+
+The following packages are available under `himmelblau.packages.<arch>`:
+
+| Package | Description |
+|---|---|
+| `daemon` | The core `himmelblaud` authentication daemon. |
+| `pam` | PAM module (`pam_himmelblau.so`) required for login integration. |
+| `nss` | NSS module required for user/group resolution. |
+| `broker` | Userspace broker that responds to SSO token requests. |
+| `sso` | SSO helper for browsers other than Firefox and Chrome. Optional. |
+| `aad-tool` | CLI tool for managing cache, credentials, and idmap. Recommended. |
+| `o365` | Installs `teams-for-linux` with O365 suite shortcuts. Optional. |
+
+Supported architectures are `x86_64-linux` and `aarch64-linux`.
+
+<Note>
+  When you set `services.himmelblau.enable = true`, the module automatically installs the `daemon`, `pam`, `nss`, and `broker` packages. You only need to add `aad-tool`, `sso`, or `o365` to `environment.systemPackages` manually if you want them.
+</Note>

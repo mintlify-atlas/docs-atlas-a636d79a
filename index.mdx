@@ -1,97 +1,83 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Himmelblau"
+description: "Azure Entra ID authentication and Intune compliance for Linux — PAM/NSS integration, Windows Hello, MFA, and device management."
 ---
 
-## Setting up
+Himmelblau is an interoperability suite that connects Linux systems to Microsoft Azure Entra ID. It provides seamless authentication through PAM and NSS modules, supports Windows Hello PIN and FIDO2 passwordless login, enforces Intune device compliance policies, and enables SSO across desktop and browser applications — all running natively on Linux.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get your Linux system authenticating against Entra ID in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Packages for openSUSE, Fedora, RHEL, Debian, Ubuntu, and NixOS.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Configuration" icon="sliders" href="/configuration/overview">
+    Configure domains, PAM/NSS, and optional features via himmelblau.conf.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="aad-tool CLI" icon="terminal" href="/reference/aad-tool-overview">
+    Manage cache, credentials, idmap, and more from the command line.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What Himmelblau provides
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="PAM & NSS integration" icon="shield-halved">
+    Authenticate Linux users against Entra ID using standard PAM and NSS modules, with no custom patches to system libraries.
+  </Card>
+  <Card title="Windows Hello on Linux" icon="fingerprint">
+    Register and use a PIN (or FIDO2 key) as a Hello credential, eliminating the need to type your password at every login.
+  </Card>
+  <Card title="MFA support" icon="mobile-screen">
+    Full support for TOTP, Microsoft Authenticator push, and device-code flows during interactive login and SSH sessions.
+  </Card>
+  <Card title="Intune compliance" icon="circle-check">
+    Enroll devices in Microsoft Intune and automatically enforce compliance policies required for Conditional Access.
+  </Card>
+  <Card title="SSO broker" icon="key">
+    A userspace broker lets browser and desktop applications acquire tokens silently using the device's enrolled credentials.
+  </Card>
+  <Card title="Offline breakglass" icon="door-open">
+    Emergency offline login using cached credentials when Entra ID is unreachable, with configurable TTL and automatic recovery.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Getting started
 
-## Need inspiration?
+<Steps>
+  <Step title="Install Himmelblau">
+    Install the daemon, PAM module, NSS module, and SSO helper packages for your Linux distribution. See the [Installation guide](/installation).
+  </Step>
+  <Step title="Configure your domain">
+    Edit `/etc/himmelblau/himmelblau.conf` and set `domain = your-tenant.onmicrosoft.com` (or your primary verified domain). See [Configuration overview](/configuration/overview).
+  </Step>
+  <Step title="Set up PAM and NSS">
+    Run `aad-tool configure-pam --really` or manually update `/etc/nsswitch.conf` and `/etc/pam.d/` to wire in the Himmelblau modules. See [PAM & NSS setup](/configuration/pam-nss).
+  </Step>
+  <Step title="Start the daemon and test">
+    Start the services and verify a user resolves correctly:
+    ```bash
+    sudo systemctl enable --now himmelblaud himmelblaud-tasks
+    getent passwd user@your-tenant.onmicrosoft.com
+    aad-tool status
+    ```
+  </Step>
+</Steps>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+## Platform support
+
+<CardGroup cols={2}>
+  <Card title="openSUSE & SLE" icon="linux" href="/platforms/opensuse-sle">
+    Tumbleweed, Leap 15.5/15.6, and SUSE Linux Enterprise 15 SP5/SP6.
+  </Card>
+  <Card title="Fedora & RHEL" icon="hat-cowboy" href="/platforms/fedora-rhel">
+    Fedora 41/42/43, Rocky Linux 8/9/10, and RHEL-compatible distributions.
+  </Card>
+  <Card title="Debian & Ubuntu" icon="server" href="/platforms/debian-ubuntu">
+    Debian 12/13 and Ubuntu 22.04/24.04 via DEB packages.
+  </Card>
+  <Card title="NixOS" icon="snowflake" href="/platforms/nixos">
+    Flake-based, NPINS, and classic NixOS configurations with a native module.
+  </Card>
+</CardGroup>

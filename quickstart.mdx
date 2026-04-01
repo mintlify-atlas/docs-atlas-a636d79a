@@ -1,80 +1,161 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get your Linux system authenticating against Microsoft Azure Entra ID in minutes."
+keywords: ["himmelblau", "quickstart", "setup", "entra id", "linux", "pam", "nss", "configuration"]
 ---
 
-## Get started in three steps
+This guide walks you through installing and configuring Himmelblau on a Linux system. By the end, your system will resolve Entra ID users through NSS and authenticate them through PAM.
 
-Get your documentation site running locally and make your first customization.
+<Steps>
+  <Step title="Install packages">
+    On **openSUSE Tumbleweed**, refresh repositories and install all packages:
 
-### Step 1: Set up your local environment
+    ```bash
+    sudo zypper ref && sudo zypper in himmelblau nss-himmelblau pam-himmelblau himmelblau-sso
+    ```
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    For other distributions (Fedora, RHEL, Debian, Ubuntu, NixOS), see the [Installation guide](/installation).
+  </Step>
 
-### Step 2: Deploy your changes
+  <Step title="Configure your domain">
+    Edit `/etc/himmelblau/himmelblau.conf` and set your Entra ID domain and the groups allowed to log in:
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    ```ini
+    [global]
+    domain = example.com
+    pam_allow_groups = <entra-group-guid-or-name>
+    ```
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    Replace `example.com` with your primary Entra ID verified domain or `tenant.onmicrosoft.com` address. Set `pam_allow_groups` to one or more Entra ID group Object IDs (GUIDs) or group names, separated by commas. Only members of these groups will be permitted to authenticate.
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    <Note>
+      The `domain` option is required. Without it, no users will be able to authenticate.
+    </Note>
+  </Step>
 
-### Step 3: Go live
+  <Step title="Start the services">
+    Enable and start both daemons:
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    ```bash
+    sudo systemctl enable --now himmelblaud himmelblaud-tasks
+    ```
+
+    Check the systemd journal for errors if something doesn't start:
+
+    ```bash
+    sudo journalctl -u himmelblaud -u himmelblaud-tasks --no-pager
+    ```
+  </Step>
+
+  <Step title="Disable nscd">
+    Himmelblau manages its own identity cache. The legacy `nscd` daemon conflicts with it and must be disabled:
+
+    ```bash
+    sudo systemctl stop nscd
+    sudo systemctl disable nscd
+    sudo systemctl mask nscd
+    ```
+  </Step>
+
+  <Step title="Configure NSS">
+    Copy the system NSS configuration and add `himmelblau` to the `passwd`, `group`, and `shadow` lines:
+
+    ```bash
+    sudo cp /usr/etc/nsswitch.conf /etc/nsswitch.conf
+    ```
+
+    Then edit `/etc/nsswitch.conf` so the relevant lines read:
+
+    ```
+    passwd:     compat systemd himmelblau
+    group:      compat systemd himmelblau
+    shadow:     compat systemd himmelblau
+    ```
+  </Step>
+
+  <Step title="Configure PAM">
+    The easiest way to configure PAM is to use the `aad-tool` helper:
+
+    ```bash
+    sudo aad-tool configure-pam --really
+    ```
+
+    <Warning>
+      Only modify your PAM configuration if you are confident you understand the syntax. Removing PAM modules from your stack may prevent you from authenticating to the host. The manual setup below is provided as a reference. Always keep a root shell open while modifying PAM so you can recover if something goes wrong.
+    </Warning>
+
+    If you prefer to configure PAM manually, copy the pre-built configuration files and update each file as shown below.
+
+    First, back up and replace the existing files:
+
+    ```bash
+    sudo cp /etc/pam.d/common-password-pc /etc/pam.d/common-password
+    sudo cp /etc/pam.d/common-auth-pc /etc/pam.d/common-auth
+    sudo cp /etc/pam.d/common-account-pc /etc/pam.d/common-account
+    sudo cp /etc/pam.d/common-session-pc /etc/pam.d/common-session
+    ```
+
+    Then set the content of each file:
+
+    **`/etc/pam.d/common-auth`**
+    ```
+    auth        required      pam_env.so
+    auth        [default=1 ignore=ignore success=ok] pam_localuser.so
+    auth        sufficient    pam_himmelblau.so
+    auth        sufficient    pam_unix.so nullok try_first_pass
+    auth        required      pam_deny.so
+    ```
+
+    **`/etc/pam.d/common-account`**
+    ```
+    account    [default=1 ignore=ignore success=ok] pam_localuser.so
+    account    sufficient    pam_himmelblau.so ignore_unknown_user
+    account    sufficient    pam_unix.so
+    account    required      pam_deny.so
+    ```
+
+    **`/etc/pam.d/common-session`**
+    ```
+    session optional    pam_systemd.so
+    session required    pam_limits.so
+    session optional    pam_himmelblau.so
+    session optional    pam_unix.so try_first_pass
+    session optional    pam_umask.so
+    session optional    pam_env.so
+    ```
+
+    **`/etc/pam.d/common-password`**
+    ```
+    password    sufficient    pam_himmelblau.so ignore_unknown_user
+    password    optional      pam_gnome_keyring.so use_authtok
+    password    sufficient    pam_unix.so use_authtok nullok shadow try_first_pass
+    password    required      pam_deny.so
+    ```
+  </Step>
+
+  <Step title="Test your setup">
+    Verify that NSS can resolve an Entra ID user:
+
+    ```bash
+    getent passwd user@example.com
+    ```
+
+    Test authentication end-to-end through the daemon:
+
+    ```bash
+    aad-tool auth-test --name user@example.com
+    ```
+
+    Check that the daemon is running and connected:
+
+    ```bash
+    aad-tool status
+    ```
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+- [Installation](/installation) — full package installation instructions for all supported distributions
+- [Configuration overview](/configuration/overview) — configure home directories, shells, idmap ranges, and more
+- [PAM & NSS setup](/configuration/pam-nss) — detailed PAM and NSS configuration reference

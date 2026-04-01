@@ -1,0 +1,101 @@
+---
+title: "Configuration overview"
+description: "Configure Himmelblau via /etc/himmelblau/himmelblau.conf — domain, groups, authentication, and more."
+---
+
+Himmelblau is configured through a single INI-style file at `/etc/himmelblau/himmelblau.conf`. Most settings live in the `[global]` section; some options can be overridden per-domain in a `[domain.example.com]` section.
+
+## Minimal working configuration
+
+The only strictly required option is `domain`. A minimal configuration looks like this:
+
+```ini /etc/himmelblau/himmelblau.conf
+[global]
+domain = example.onmicrosoft.com
+pam_allow_groups = f3c9a7e4-7d5a-47e8-832f-3d2d92abcd12
+local_groups = wheel docker
+```
+
+| Option | What it does |
+|---|---|
+| `domain` | Your Entra ID tenant domain (the part after `@` in UPNs) |
+| `pam_allow_groups` | Comma-separated list of Entra ID group Object ID GUIDs (or UPNs) that can log in |
+| `local_groups` | Local Linux groups that enrolled Entra ID users are added to |
+
+<Note>
+  After changing `himmelblau.conf`, restart both services for the change to take effect:
+  ```bash
+  sudo systemctl restart himmelblaud himmelblaud-tasks
+  ```
+</Note>
+
+## Configuration sections
+
+### [global]
+
+All core settings. See the [full configuration reference](/reference/config-global) for every available option.
+
+Key options at a glance:
+
+| Option | Default | Description |
+|---|---|---|
+| `domain` | *(from first UPN)* | Entra ID domain name |
+| `pam_allow_groups` | *(all users)* | Groups/users allowed to authenticate |
+| `local_groups` | — | Local groups added to all Entra ID users |
+| `enable_hello` | `true` | Windows Hello PIN enrollment |
+| `enable_passwordless` | `true` | Passwordless auth via Microsoft Authenticator |
+| `apply_policy` | `true` | Enforce Intune compliance policies |
+| `join_type` | `join` | `join` (full device join) or `register` |
+| `debug` | `false` | Enable verbose daemon logging |
+
+### [offline_breakglass]
+
+Optional section to allow cached password authentication when Entra ID is unreachable. See [Offline breakglass configuration](/reference/config-offline-breakglass).
+
+```ini
+[offline_breakglass]
+enabled = true
+ttl = 2h
+```
+
+### Per-domain overrides
+
+Options marked as `domain_specific` in the reference can be overridden for a specific domain by adding a section named after the domain:
+
+```ini
+[global]
+domain = contoso.com
+pam_allow_groups = <group-guid>
+
+[domain.contoso.com]
+mfa_method = PhoneAppNotification
+```
+
+## Applying changes
+
+```bash
+sudo systemctl restart himmelblaud himmelblaud-tasks
+```
+
+To verify the daemon is healthy after a config change:
+
+```bash
+aad-tool status
+```
+
+## Further reading
+
+<CardGroup cols={2}>
+  <Card title="Full config reference" icon="list" href="/reference/config-global">
+    Every option in [global] with descriptions and defaults.
+  </Card>
+  <Card title="Entra ID setup" icon="microsoft" href="/configuration/entra-id-setup">
+    What to configure in the Azure portal before deploying.
+  </Card>
+  <Card title="PAM & NSS setup" icon="shield" href="/configuration/pam-nss">
+    Wire Himmelblau into Linux authentication.
+  </Card>
+  <Card title="Intune compliance" icon="circle-check" href="/configuration/intune-compliance">
+    Device enrollment and policy enforcement.
+  </Card>
+</CardGroup>

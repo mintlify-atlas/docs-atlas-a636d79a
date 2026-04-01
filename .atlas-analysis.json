@@ -1,0 +1,123 @@
+{
+  "projectType": "infrastructure",
+  "projectName": "Himmelblau",
+  "projectDescription": "An interoperability suite that enables Azure Entra ID authentication and Intune compliance for Linux via PAM/NSS modules, a system daemon, and the aad-tool CLI.",
+  "theme": "aspen",
+  "primaryColor": "#879fa3",
+  "lightColor": "#2a3137",
+  "darkColor": "#bfbfb2",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/overview",
+              "configuration/entra-id-setup",
+              "configuration/pam-nss",
+              "configuration/intune-compliance"
+            ]
+          },
+          {
+            "group": "Authentication",
+            "pages": [
+              "authentication/windows-hello",
+              "authentication/mfa",
+              "authentication/sso-broker",
+              "authentication/offline-breakglass"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/daemon-management",
+              "operations/idmap-uid-gid",
+              "operations/tpm-hsm",
+              "operations/troubleshooting"
+            ]
+          },
+          {
+            "group": "Platform Guides",
+            "pages": [
+              "platforms/opensuse-sle",
+              "platforms/fedora-rhel",
+              "platforms/debian-ubuntu",
+              "platforms/nixos"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "aad-tool CLI",
+            "pages": [
+              "reference/aad-tool-overview",
+              "reference/aad-tool-auth",
+              "reference/aad-tool-cache",
+              "reference/aad-tool-cred",
+              "reference/aad-tool-idmap"
+            ]
+          },
+          {
+            "group": "Configuration Reference",
+            "pages": [
+              "reference/config-global",
+              "reference/config-offline-breakglass"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "PAM and NSS module integration for Azure Entra ID authentication on Linux",
+    "Intune device enrollment, policy enforcement, and compliance marking",
+    "Windows Hello PIN and FIDO2 passwordless authentication on Linux",
+    "Multi-factor authentication (MFA) including TOTP, push, and device code flow",
+    "SSO broker for seamless web/desktop application sign-in",
+    "TPM/HSM-backed key storage for secure credential management",
+    "Offline breakglass mode for emergency access when Entra ID is unreachable",
+    "Static UID/GID idmap cache for POSIX compatibility and AD-to-Entra migration",
+    "Multi-distro package support (openSUSE, SUSE, Fedora, RHEL, Debian, Ubuntu, NixOS)",
+    "SELinux and AppArmor policy integration"
+  ],
+  "publicApiSurface": [
+    "aad-tool auth-test",
+    "aad-tool cache-clear",
+    "aad-tool cache-invalidate",
+    "aad-tool configure-pam",
+    "aad-tool cred secret",
+    "aad-tool cred cert",
+    "aad-tool cred delete",
+    "aad-tool cred list",
+    "aad-tool enumerate",
+    "aad-tool offline-breakglass",
+    "aad-tool application list",
+    "aad-tool application create",
+    "aad-tool user set-posix-attrs",
+    "aad-tool group set-posix-attrs",
+    "aad-tool idmap user-add",
+    "aad-tool idmap group-add",
+    "aad-tool idmap clear",
+    "aad-tool status",
+    "aad-tool tpm",
+    "aad-tool version",
+    "himmelblaud (system daemon)",
+    "himmelblaud-tasks (tasks daemon)",
+    "pam_himmelblau.so (PAM module)",
+    "libnss_himmelblau.so (NSS module)",
+    "/etc/himmelblau/himmelblau.conf (configuration file)"
+  ]
+}
